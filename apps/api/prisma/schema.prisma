@@ -1,0 +1,211 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum EducationBoard {
+  CBSE
+  ICSE
+  OTHER
+}
+
+enum LearningLanguage {
+  en
+  hi
+}
+
+enum ContentStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+  SCHEDULED
+}
+
+enum MediaAssetState {
+  CREATED
+  UPLOADING
+  UPLOADED
+  PROCESSING
+  READY
+  FAILED
+  ARCHIVED
+}
+
+enum OrderStatus {
+  PLACED
+  CONFIRMED
+  PACKED
+  SHIPPED
+  DELIVERED
+  CANCELLED
+}
+
+model Student {
+  id           String           @id @default(cuid())
+  phoneNumber  String           @unique
+  fullName     String?
+  studentClass Int?
+  board        EducationBoard?
+  language     LearningLanguage @default(en)
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  progress     VideoProgress[]
+  attempts     AssessmentAttempt[]
+  ledger       PointsLedger[]
+  orders       Order[]
+}
+
+model Board {
+  id        String   @id @default(cuid())
+  code      EducationBoard @unique
+  name      String
+  createdAt DateTime @default(now())
+  subjects  Subject[]
+}
+
+model Subject {
+  id           String        @id @default(cuid())
+  boardId      String
+  board        Board         @relation(fields: [boardId], references: [id])
+  studentClass Int
+  name         String
+  language     LearningLanguage @default(en)
+  orderIndex   Int           @default(0)
+  status       ContentStatus @default(PUBLISHED)
+  chapters     Chapter[]
+
+  @@index([boardId, studentClass, language])
+}
+
+model Chapter {
+  id          String        @id @default(cuid())
+  subjectId   String
+  subject     Subject       @relation(fields: [subjectId], references: [id])
+  title       String
+  description String?
+  orderIndex  Int
+  status      ContentStatus @default(PUBLISHED)
+  lessons     Lesson[]
+  assessments Assessment[]
+
+  @@index([subjectId, orderIndex])
+}
+
+model Lesson {
+  id           String        @id @default(cuid())
+  chapterId    String
+  chapter      Chapter       @relation(fields: [chapterId], references: [id])
+  title        String
+  orderIndex   Int
+  isFree       Boolean       @default(false)
+  status       ContentStatus @default(PUBLISHED)
+  mediaAssetId String?
+  mediaAsset   MediaAsset?   @relation(fields: [mediaAssetId], references: [id])
+  progress     VideoProgress[]
+
+  @@index([chapterId, orderIndex])
+}
+
+model MediaAsset {
+  id               String          @id @default(cuid())
+  provider         String          @default("test-hls")
+  providerAssetId  String?
+  playbackUrl      String?
+  thumbnailUrl     String?
+  durationSeconds  Int?
+  state            MediaAssetState @default(CREATED)
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  lessons          Lesson[]
+}
+
+model VideoProgress {
+  id                 String    @id @default(cuid())
+  studentId          String
+  student            Student   @relation(fields: [studentId], references: [id])
+  lessonId           String
+  lesson             Lesson    @relation(fields: [lessonId], references: [id])
+  lastPositionSec    Int       @default(0)
+  verifiedWatchedSec Int       @default(0)
+  completed          Boolean   @default(false)
+  completedAt        DateTime?
+  updatedAt          DateTime  @updatedAt
+
+  @@unique([studentId, lessonId])
+}
+
+model Assessment {
+  id           String     @id @default(cuid())
+  chapterId    String
+  chapter      Chapter    @relation(fields: [chapterId], references: [id])
+  title        String
+  questionCount Int       @default(20)
+  passingPct   Int        @default(60)
+  questions    Question[]
+  attempts     AssessmentAttempt[]
+}
+
+model Question {
+  id           String     @id @default(cuid())
+  assessmentId String
+  assessment   Assessment @relation(fields: [assessmentId], references: [id])
+  prompt       String
+  options      Json
+  correctKey   String
+  explanation  String?
+}
+
+model AssessmentAttempt {
+  id             String     @id @default(cuid())
+  studentId      String
+  student        Student    @relation(fields: [studentId], references: [id])
+  assessmentId   String
+  assessment     Assessment @relation(fields: [assessmentId], references: [id])
+  score          Int
+  totalQuestions Int
+  passed         Boolean
+  idempotencyKey String     @unique
+  createdAt      DateTime   @default(now())
+}
+
+model PointsLedger {
+  id             String   @id @default(cuid())
+  studentId      String
+  student        Student  @relation(fields: [studentId], references: [id])
+  amount         Int
+  type           String
+  referenceId    String?
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now())
+
+  @@index([studentId, createdAt])
+}
+
+model RewardProduct {
+  id          String   @id @default(cuid())
+  sku         String   @unique
+  name        String
+  category    String
+  pointPrice  Int
+  stock       Int      @default(0)
+  isActive    Boolean  @default(true)
+  orders      Order[]
+}
+
+model Order {
+  id         String        @id @default(cuid())
+  studentId  String
+  student    Student       @relation(fields: [studentId], references: [id])
+  productId  String
+  product    RewardProduct @relation(fields: [productId], references: [id])
+  pointsPaid Int
+  status     OrderStatus   @default(PLACED)
+  address    String
+  createdAt  DateTime      @default(now())
+  updatedAt  DateTime      @updatedAt
+}

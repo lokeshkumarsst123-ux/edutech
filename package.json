@@ -1,0 +1,19 @@
+{
+  "name": "edutech-monorepo",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev --workspace=@eduspark/api",
+    "dev:mobile": "npm run start --workspace=@eduspark/student-mobile",
+    "dev:admin": "npm run dev --workspace=@eduspark/admin-web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}

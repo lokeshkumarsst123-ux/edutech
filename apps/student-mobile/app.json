@@ -1,0 +1,15 @@
+{
+  "expo": {
+    "name": "EduSpark",
+    "slug": "eduspark",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "eduspark",
+    "userInterfaceStyle": "light",
+    "platforms": ["ios", "android", "web"],
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
