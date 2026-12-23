@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   ClipboardCheck,
@@ -8,15 +8,33 @@ import {
   Users,
   Video,
 } from 'lucide-react';
-
-type ModuleKey =
-  | 'dashboard'
-  | 'curriculum'
-  | 'videos'
-  | 'assessments'
-  | 'students'
-  | 'rewards'
-  | 'audit';
+import {
+  AUDIT_LOGS,
+  DASHBOARD_KPIS,
+  INITIAL_CURRICULUM,
+  INITIAL_ORDERS,
+  INITIAL_PRODUCTS,
+  INITIAL_QUESTIONS,
+  INITIAL_STUDENTS,
+  INITIAL_VIDEO_JOBS,
+  MODULE_META,
+  ROLE_DEFINITIONS,
+  type CurriculumItem,
+  type ModuleKey,
+  type OrderStatus,
+  type VideoJob,
+} from './data';
+import {
+  AssessmentsView,
+  AuditView,
+  CurriculumView,
+  DashboardView,
+  RewardsView,
+  StudentsView,
+  UploadVideoModal,
+  VideoPipelineView,
+  type UploadVideoPayload,
+} from './views';
 
 const NAV_ITEMS: { key: ModuleKey; label: string; icon: typeof LayoutDashboard }[] = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -28,22 +46,111 @@ const NAV_ITEMS: { key: ModuleKey; label: string; icon: typeof LayoutDashboard }
   { key: 'audit', label: 'Audit & Roles', icon: ShieldCheck },
 ];
 
-const KPI_CARDS = [
-  { label: 'Active Students (5–12)', value: '12,480', delta: '+8.2% this week' },
-  { label: 'Published Lessons', value: '1,420', delta: '94% video READY' },
-  { label: 'Tests Passed Today', value: '3,190', delta: '78% avg pass rate' },
-  { label: 'Pending Shipments', value: '46', delta: '12 dispatched today' },
-];
-
-const VIDEO_JOBS = [
-  { id: 'VID-901', title: 'Class 6 Maths • Whole Numbers (L2)', state: 'READY', duration: '14:20' },
-  { id: 'VID-902', title: 'Class 8 Science • Force & Pressure', state: 'PROCESSING', duration: '18:05' },
-  { id: 'VID-903', title: 'Class 10 Maths • Quadratic Equations', state: 'UPLOADING', duration: '22:10' },
-  { id: 'VID-904', title: 'Class 7 English • Active & Passive', state: 'FAILED', duration: '11:40' },
-];
-
 export default function App() {
   const [active, setActive] = useState<ModuleKey>('dashboard');
+  const [curriculum, setCurriculum] = useState(INITIAL_CURRICULUM);
+  const [videos, setVideos] = useState(INITIAL_VIDEO_JOBS);
+  const [orders, setOrders] = useState(INITIAL_ORDERS);
+  const [products, setProducts] = useState(INITIAL_PRODUCTS);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [uploadChapter, setUploadChapter] = useState<CurriculumItem | null>(null);
+  const timersRef = useRef<number[]>([]);
+
+  useEffect(() => {
+    return () => {
+      timersRef.current.forEach((t) => window.clearTimeout(t));
+    };
+  }, []);
+
+  const openUploadForChapter = (chapter: CurriculumItem | null) => {
+    setUploadChapter(chapter);
+    setUploadOpen(true);
+  };
+
+  const handleUploadVideo = (payload: UploadVideoPayload) => {
+    const id = `VID-${908 + videos.length}`;
+    const newJob: VideoJob = {
+      id,
+      chapterId: payload.chapterId,
+      title: `Class ${payload.studentClass} ${payload.subject} • ${payload.chapterTitle} (${payload.lessonTitle})`,
+      lessonTitle: payload.lessonTitle,
+      board: payload.board,
+      studentClass: payload.studentClass,
+      subject: payload.subject,
+      language: payload.language,
+      provider: payload.provider,
+      duration: payload.duration,
+      resolution: payload.fileName ? 'Uploading source...' : 'Fetching HLS stream...',
+      state: 'UPLOADING',
+      updatedAt: 'Just now',
+      isFree: payload.isFree,
+      fileName: payload.fileName,
+      playbackUrl: payload.playbackUrl,
+    };
+
+    setVideos((prev) => [newJob, ...prev]);
+    setCurriculum((prev) =>
+      prev.map((ch) =>
+        ch.id === payload.chapterId
+          ? {
+              ...ch,
+              lessonsCount: ch.lessonsCount + 1,
+              freeLessons: ch.freeLessons + (payload.isFree ? 1 : 0),
+              updatedAt: '2026-12-23',
+            }
+          : ch,
+      ),
+    );
+    setActive('videos');
+
+    const t1 = window.setTimeout(() => {
+      setVideos((prev) =>
+        prev.map((j) =>
+          j.id === id
+            ? { ...j, state: 'PROCESSING', resolution: 'Transcoding 720p/1080p HLS...', updatedAt: 'Just now' }
+            : j,
+        ),
+      );
+    }, 1200);
+
+    const t2 = window.setTimeout(() => {
+      setVideos((prev) =>
+        prev.map((j) =>
+          j.id === id
+            ? { ...j, state: 'READY', resolution: '1080p HLS', updatedAt: 'Just now' }
+            : j,
+        ),
+      );
+    }, 3200);
+
+    timersRef.current.push(t1, t2);
+  };
+
+  const handleRetryVideo = (id: string) => {
+    setVideos((prev) =>
+      prev.map((job) =>
+        job.id === id
+          ? { ...job, state: 'PROCESSING', resolution: 'Transcoding queued', updatedAt: 'Just now' }
+          : job,
+      ),
+    );
+  };
+
+  const handleAdvanceOrder = (id: string, nextStatus: OrderStatus) => {
+    setOrders((prev) =>
+      prev.map((order) => (order.id === id ? { ...order, status: nextStatus } : order)),
+    );
+  };
+
+  const handleToggleProduct = (id: string) => {
+    setProducts((prev) =>
+      prev.map((product) =>
+        product.id === id ? { ...product, isActive: !product.isActive } : product,
+      ),
+    );
+  };
+
+  const meta = MODULE_META[active];
 
   return (
     <div style={{ display: 'flex', minHeight: '100vh' }}>
@@ -51,6 +158,7 @@ export default function App() {
       <aside
         style={{
           width: 240,
+          flexShrink: 0,
           background: '#1E1B7A',
           color: '#FFFFFF',
           padding: 20,
@@ -90,114 +198,70 @@ export default function App() {
       </aside>
 
       {/* Main Content */}
-      <main style={{ flex: 1, padding: 28, maxWidth: 1200 }}>
-        <header style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 24 }}>
+      <main style={{ flex: 1, padding: 28, maxWidth: 1280, minWidth: 0 }}>
+        <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, marginBottom: 24 }}>
           <div>
-            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>
-              {NAV_ITEMS.find((n) => n.key === active)?.label}
-            </h1>
-            <p style={{ margin: '4px 0 0', fontSize: 13, color: '#6B7280' }}>
-              EduSpark Operations & Content Management
-            </p>
+            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800 }}>{meta.label}</h1>
+            <p style={{ margin: '4px 0 0', fontSize: 13, color: '#6B7280' }}>{meta.subtitle}</p>
           </div>
           <span
             style={{
-              alignSelf: 'center',
               background: '#EFEAFF',
               color: '#1E1B7A',
               padding: '6px 12px',
               borderRadius: 999,
               fontSize: 12,
               fontWeight: 700,
+              whiteSpace: 'nowrap',
             }}
           >
             Role: Super Admin
           </span>
         </header>
 
-        {/* KPI Grid */}
-        <section
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
-            gap: 16,
-            marginBottom: 24,
-          }}
-        >
-          {KPI_CARDS.map((kpi) => (
-            <div
-              key={kpi.label}
-              style={{
-                background: '#FFFFFF',
-                borderRadius: 14,
-                padding: 16,
-                border: '1px solid #E5E7EB',
-              }}
-            >
-              <div style={{ fontSize: 12, color: '#6B7280', fontWeight: 600 }}>{kpi.label}</div>
-              <div style={{ fontSize: 24, fontWeight: 800, marginTop: 6 }}>{kpi.value}</div>
-              <div style={{ fontSize: 11, color: '#15803D', marginTop: 4 }}>{kpi.delta}</div>
-            </div>
-          ))}
-        </section>
-
-        {/* Video Pipeline Table */}
-        <section
-          style={{
-            background: '#FFFFFF',
-            borderRadius: 14,
-            padding: 20,
-            border: '1px solid #E5E7EB',
-          }}
-        >
-          <h2 style={{ margin: '0 0 14px', fontSize: 16, fontWeight: 700 }}>
-            Recent Video Upload & Transcoding Queue
-          </h2>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-            <thead>
-              <tr style={{ textAlign: 'left', borderBottom: '1px solid #E5E7EB', color: '#6B7280' }}>
-                <th style={{ padding: '10px 8px' }}>Asset ID</th>
-                <th style={{ padding: '10px 8px' }}>Lesson</th>
-                <th style={{ padding: '10px 8px' }}>Duration</th>
-                <th style={{ padding: '10px 8px' }}>State</th>
-              </tr>
-            </thead>
-            <tbody>
-              {VIDEO_JOBS.map((job) => (
-                <tr key={job.id} style={{ borderBottom: '1px solid #F3F4F6' }}>
-                  <td style={{ padding: '12px 8px', fontWeight: 700 }}>{job.id}</td>
-                  <td style={{ padding: '12px 8px' }}>{job.title}</td>
-                  <td style={{ padding: '12px 8px', color: '#6B7280' }}>{job.duration}</td>
-                  <td style={{ padding: '12px 8px' }}>
-                    <span
-                      style={{
-                        padding: '3px 8px',
-                        borderRadius: 999,
-                        fontSize: 11,
-                        fontWeight: 700,
-                        background:
-                          job.state === 'READY'
-                            ? '#DCFCE7'
-                            : job.state === 'FAILED'
-                              ? '#FEE2E2'
-                              : '#FEF3C7',
-                        color:
-                          job.state === 'READY'
-                            ? '#15803D'
-                            : job.state === 'FAILED'
-                              ? '#DC2626'
-                              : '#92400E',
-                      }}
-                    >
-                      {job.state}
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </section>
+        {active === 'dashboard' && (
+          <DashboardView
+            kpis={DASHBOARD_KPIS}
+            videos={videos}
+            orders={orders}
+            students={INITIAL_STUDENTS}
+            onNavigate={setActive}
+          />
+        )}
+        {active === 'curriculum' && (
+          <CurriculumView
+            items={curriculum}
+            onUploadForChapter={(chapter) => openUploadForChapter(chapter)}
+          />
+        )}
+        {active === 'videos' && (
+          <VideoPipelineView
+            jobs={videos}
+            onRetry={handleRetryVideo}
+            onOpenUpload={() => openUploadForChapter(null)}
+          />
+        )}
+        {active === 'assessments' && <AssessmentsView questions={INITIAL_QUESTIONS} />}
+        {active === 'students' && <StudentsView students={INITIAL_STUDENTS} />}
+        {active === 'rewards' && (
+          <RewardsView
+            products={products}
+            orders={orders}
+            onAdvanceOrder={handleAdvanceOrder}
+            onToggleProduct={handleToggleProduct}
+          />
+        )}
+        {active === 'audit' && <AuditView logs={AUDIT_LOGS} roles={ROLE_DEFINITIONS} />}
       </main>
+
+      {uploadOpen && (
+        <UploadVideoModal
+          chapters={curriculum}
+          initialChapter={uploadChapter}
+          onClose={() => setUploadOpen(false)}
+          onSubmit={handleUploadVideo}
+        />
+      )}
     </div>
   );
 }
