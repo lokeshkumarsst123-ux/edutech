@@ -7,6 +7,9 @@
     "scheme": "eduspark",
     "userInterfaceStyle": "light",
     "platforms": ["ios", "android", "web"],
+    "android": {
+      "package": "com.eduspark.student"
+    },
     "plugins": ["expo-router", "expo-secure-store"],
     "experiments": {
       "typedRoutes": true
